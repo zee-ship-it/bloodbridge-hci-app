@@ -67,3 +67,9 @@ git clone [https://github.com/zee-ship-it/bloodbridge-hci-app.git](https://githu
 cd bloodbridge-hci-app
 npm install
 npm run dev
+Open http://localhost:5173 in your browser.
+
+To create a production build:
+
+bash
+npm run build
