@@ -18,16 +18,13 @@ function VectorMapTile({ hospitalLabel }) {
     >
       <svg width="100%" height="100%" viewBox="0 0 360 220" preserveAspectRatio="none" aria-hidden="true">
         <rect width="360" height="220" fill="#EBF1E8" />
-        {/* Parks / blocks */}
         <rect x="200" y="16" width="90" height="58" rx="10" fill="#CFE2D2" />
         <rect x="16" y="138" width="76" height="54" rx="10" fill="#D8D6E8" />
-        {/* Roads */}
         <path d="M-10 130 Q 160 110 370 155" stroke="#FFFFFF" strokeWidth="14" fill="none" />
         <path d="M140 -10 L 118 230" stroke="#FFFFFF" strokeWidth="12" fill="none" />
         <path d="M125 122 L 365 70" stroke="#FFFFFF" strokeWidth="10" fill="none" />
       </svg>
 
-      {/* Donor blue location dot */}
       <div
         style={{
           position: 'absolute',
@@ -42,7 +39,6 @@ function VectorMapTile({ hospitalLabel }) {
         }}
       />
 
-      {/* Hospital red pin + pill */}
       <div
         style={{
           position: 'absolute',
@@ -92,8 +88,12 @@ export default function S11DonorAlert({
   langMode,
   onToggleLang,
   alert,
+  isLoggedIn,
+  isRegisteredDonor,
   isCooldownBlocked,
   nextEligibleDateText,
+  onRequireAuth,
+  onRequireDonorReg,
   onBack,
   onDismissAlert,
   onAcceptedAlert,
@@ -106,7 +106,7 @@ export default function S11DonorAlert({
       : alert?.status === 'accepted'
       ? 'accepted'
       : 'ideal'
-  ); // 'ideal' | 'verifying' | 'blocked' | 'accepted' | 'fulfilled'
+  );
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const showRoman = langMode === 'roman';
 
@@ -123,6 +123,18 @@ export default function S11DonorAlert({
   };
 
   const handleAccept = () => {
+    // T3 Gate 1: Auth check
+    if (!isLoggedIn) {
+      onRequireAuth();
+      return;
+    }
+    // T3 Gate 2: Donor profile check (needed for 90-day cooldown verification)
+    if (!isRegisteredDonor) {
+      onRequireDonorReg();
+      return;
+    }
+
+    // T3 Gate 3: 90-day cooldown check
     setPhase('verifying');
     setTimeout(() => {
       if (isCooldownBlocked) {
@@ -134,7 +146,6 @@ export default function S11DonorAlert({
     }, 1100);
   };
 
-  // ALREADY FULFILLED STATE (Figure 47)
   if (phase === 'fulfilled') {
     return (
       <>
@@ -194,7 +205,6 @@ export default function S11DonorAlert({
       <AppBar title={t.emergencyAlert} onBack={onBack} langMode={langMode} onToggleLang={onToggleLang} t={t} />
 
       <main className="screen-body" style={{ gap: '12px' }}>
-        {/* Urgency Banner */}
         <div
           style={{
             background: 'var(--primary)',
@@ -214,10 +224,8 @@ export default function S11DonorAlert({
           </span>
         </div>
 
-        {/* Version B: Map First */}
         <VectorMapTile hospitalLabel={item.shortHospital} />
 
-        {/* Bottom Details Sheet */}
         <section
           className="card"
           style={{
@@ -252,7 +260,6 @@ export default function S11DonorAlert({
 
           <hr style={{ border: 'none', borderTop: '1px solid var(--divider)' }} />
 
-          {/* IDEAL OR VERIFYING (Figures 43 & 44) */}
           {(phase === 'ideal' || phase === 'verifying') && (
             <>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '14px', color: 'var(--text-secondary)' }}>
@@ -297,14 +304,9 @@ export default function S11DonorAlert({
             </>
           )}
 
-          {/* COOLDOWN BLOCKED (Figure 45) */}
           {phase === 'blocked' && (
             <>
-              <div
-                className="banner banner-error"
-                role="alert"
-                style={{ flexDirection: 'column', gap: '6px' }}
-              >
+              <div className="banner banner-error" role="alert" style={{ flexDirection: 'column', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '16px' }}>
                   <Icon name="warn" size={20} />
                   <span>You cannot donate yet</span>
@@ -325,7 +327,6 @@ export default function S11DonorAlert({
             </>
           )}
 
-          {/* ACCEPTED CONFIRMATION (Figure 46) */}
           {phase === 'accepted' && (
             <>
               <div className="banner banner-success" style={{ alignItems: 'flex-start' }}>
@@ -338,14 +339,15 @@ export default function S11DonorAlert({
                 </div>
               </div>
 
-              <button
-                type="button"
+              <a
+                href={`tel:${item.requesterPhone.replace(/\D/g, '')}`}
                 className="btn btn-primary"
+                style={{ textDecoration: 'none' }}
                 onClick={() => onShowToast(`Opening dialer for Requester: ${item.requesterPhone}`)}
               >
                 <Icon name="phone" size={20} />
                 <span>Call Requester ({item.requesterPhone})</span>
-              </button>
+              </a>
 
               <button type="button" className="btn-text" onClick={() => setShowCancelDialog(true)}>
                 I Cannot Come After All

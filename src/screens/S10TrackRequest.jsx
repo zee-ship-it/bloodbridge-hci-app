@@ -23,16 +23,24 @@ export default function S10TrackRequest({
     units: 2,
     hospital: 'Allied Hospital, Faisalabad',
     status: 'pending',
+    acceptedDonor: null,
+  };
+
+  const donor = req.acceptedDonor || {
+    name: 'Bilal K.',
+    initials: 'BK',
+    distance: '2.4 km away',
+    eta: 'About 15 minutes',
+    phone: '0300-1234567',
   };
 
   const effectiveStatus = isOffline && req.status !== 'accepted' ? 'offline' : req.status;
 
-  // Automatically simulate a donor accepting after 4.5s when online & pending
   useEffect(() => {
     if (effectiveStatus === 'pending' && !forceRefreshError) {
       const timer = setTimeout(() => {
         onDonorAccepted();
-      }, 4500);
+      }, 5000);
       return () => clearTimeout(timer);
     }
   }, [effectiveStatus, forceRefreshError, onDonorAccepted]);
@@ -90,7 +98,6 @@ export default function S10TrackRequest({
 
       <main className="screen-body" style={{ justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          {/* Summary Banner */}
           <div className="card-surface" style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
             <span style={{ color: 'var(--primary)' }}>
               <Icon name="drop" size={22} filled />
@@ -99,7 +106,7 @@ export default function S10TrackRequest({
               <div style={{ fontWeight: 700, fontSize: '16px' }}>
                 {req.bloodGroup} Blood ({req.units} {req.units === 1 ? 'Unit' : 'Units'}), {req.hospital.split(',')[0]}
               </div>
-              <div className="caption-text">Faisalabad · Request #{req.id}</div>
+              <div className="caption-text">Request #{req.id}</div>
             </div>
           </div>
 
@@ -110,7 +117,6 @@ export default function S10TrackRequest({
             </div>
           )}
 
-          {/* 3-Step Progress Line */}
           <div
             style={{
               display: 'grid',
@@ -137,7 +143,6 @@ export default function S10TrackRequest({
             </div>
           </div>
 
-          {/* STATE A: Pending / Awaiting Response (Figure 39 & 42) */}
           {effectiveStatus === 'pending' && (
             <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '8px' }}>
               <div className="radar-wrap" aria-hidden="true">
@@ -148,7 +153,7 @@ export default function S10TrackRequest({
                 </div>
               </div>
               <h2 className="state-heading">Request sent. Awaiting response.</h2>
-              <p className="caption-text">Alerting eligible donors nearby...</p>
+              <p className="caption-text">Alerting eligible {req.bloodGroup} donors nearby...</p>
 
               {forceRefreshError && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px', textAlign: 'start' }}>
@@ -165,7 +170,6 @@ export default function S10TrackRequest({
             </div>
           )}
 
-          {/* STATE B: Donor Accepted (Figure 40) */}
           {effectiveStatus === 'accepted' && (
             <div
               className="card"
@@ -193,32 +197,28 @@ export default function S10TrackRequest({
                     flexShrink: 0,
                   }}
                 >
-                  HA
+                  {donor.initials}
                 </span>
                 <div>
-                  <div style={{ fontSize: '18px', fontWeight: 700 }}>Donor accepted: Hamza A.</div>
+                  <div style={{ fontSize: '18px', fontWeight: 700 }}>Donor accepted: {donor.name}</div>
                   <div className="caption-text" style={{ color: 'var(--text)' }}>
-                    2.4 km away. About 15 minutes.
+                    {donor.distance}. {donor.eta}.
                   </div>
                 </div>
               </div>
 
               <a
-                href="tel:03001234567"
+                href={`tel:${donor.phone.replace(/\D/g, '')}`}
                 className="btn btn-primary"
                 style={{ textDecoration: 'none' }}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onShowToast('Opening phone dialer: 0300-1234567 (Hamza A.)');
-                }}
+                onClick={() => onShowToast(`Opening phone dialer: ${donor.phone} (${donor.name})`)}
               >
                 <Icon name="phone" size={20} />
-                <span>Call Donor</span>
+                <span>Call Donor ({donor.phone})</span>
               </a>
             </div>
           )}
 
-          {/* STATE C: Offline Waiting (Figure 41) */}
           {effectiveStatus === 'offline' && (
             <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center', marginTop: '12px' }}>
               <div

@@ -11,6 +11,7 @@ export default function S9RequestForm({
   langMode,
   onToggleLang,
   isOffline,
+  loggedInPhone,
   onBackHome,
   onRequestSent,
   onShowToast,
@@ -30,12 +31,12 @@ export default function S9RequestForm({
   const [customHospital, setCustomHospital] = useState(saved.customHospital || '');
   const [wardNote, setWardNote] = useState(saved.wardNote || '');
   const [error, setError] = useState('');
+  const [locating, setLocating] = useState(false);
   const [viewMode, setViewMode] = useState('form'); // 'form' | 'broadcasting' | 'offline'
   const [showDiscard, setShowDiscard] = useState(false);
 
   const showRoman = langMode === 'roman';
 
-  // Auto-save draft to localStorage on every change
   useEffect(() => {
     localStorage.setItem(
       DRAFT_KEY,
@@ -69,11 +70,68 @@ export default function S9RequestForm({
     onBackHome();
   };
 
+  // Real Browser Geolocation API + OpenStreetMap Reverse Geocoding
   const handleUseLocation = () => {
-    setCustomHospital('Civil Hospital Ward, Faisalabad (GPS)');
+    if (!navigator.geolocation) {
+      setError('Location is not supported by this browser. Please type the hospital name.');
+      return;
+    }
+
+    setLocating(true);
     setError('');
-    onShowToast('Current GPS location added.');
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude.toFixed(4);
+        const lon = pos.coords.longitude.toFixed(4);
+        let placeLabel = `Current Location (${lat}° N, ${lon}° E)`;
+
+        if (!isOffline) {
+          try {
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`
+            );
+            if (res.ok) {
+              const data = await res.json();
+              const addr = data.address || {};
+              const area = addr.hospital || addr.road || addr.suburb || addr.neighbourhood || addr.town;
+              const city = addr.city || addr.state_district || addr.county || '';
+              if (area || city) {
+                placeLabel = [area, city].filter(Boolean).join(', ');
+              }
+            }
+          } catch {
+            // Keep GPS coordinates fallback if reverse geocode fails
+          }
+        }
+
+        setCustomHospital(placeLabel);
+        setLocating(false);
+        onShowToast('Current location detected.');
+      },
+      (err) => {
+        setLocating(false);
+        if (err.code === 1) {
+          setError('Location access was denied. You can still type the hospital name above.');
+        } else {
+          setError('Could not detect GPS location. Please type the hospital name above.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
   };
+
+  const buildRequestObject = (status) => ({
+    id: String(Math.floor(1000 + Math.random() * 9000)),
+    bloodGroup: bloodGroup || 'B+',
+    units,
+    hospital: resolvedHospital || 'Allied Hospital, Faisalabad',
+    wardNote: wardNote.trim() || 'Emergency Ward',
+    requesterPhone: loggedInPhone || '0300-7654321',
+    status,
+    acceptedDonor: null,
+    createdAt: new Date().toISOString(),
+  });
 
   const handleSubmit = () => {
     if (!hospital) {
@@ -93,15 +151,7 @@ export default function S9RequestForm({
 
     setViewMode('broadcasting');
     setTimeout(() => {
-      const requestObj = {
-        id: '4821',
-        bloodGroup,
-        units,
-        hospital: resolvedHospital,
-        wardNote: wardNote.trim() || 'Surgical ICU',
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-      };
+      const requestObj = buildRequestObject('pending');
       localStorage.removeItem(DRAFT_KEY);
       onRequestSent(requestObj);
     }, 1500);
@@ -110,15 +160,7 @@ export default function S9RequestForm({
   const handleSendSms = () => {
     const smsBody = `BloodBridge URGENT: Need ${units} unit(s) of ${bloodGroup || 'Blood'} at ${resolvedHospital || 'Hospital'}. Note: ${wardNote || 'Emergency'}`;
     onShowToast(`SMS prepared: "${smsBody.slice(0, 62)}..."`);
-    const requestObj = {
-      id: '4821',
-      bloodGroup: bloodGroup || 'B+',
-      units,
-      hospital: resolvedHospital || 'Allied Hospital, Faisalabad',
-      wardNote: wardNote.trim() || 'Sent via SMS fallback',
-      status: 'offline',
-      createdAt: new Date().toISOString(),
-    };
+    const requestObj = buildRequestObject('offline');
     localStorage.removeItem(DRAFT_KEY);
     onRequestSent(requestObj);
   };
@@ -144,7 +186,6 @@ export default function S9RequestForm({
     </div>
   );
 
-  // Broadcasting state (Figure 36)
   if (viewMode === 'broadcasting') {
     return (
       <>
@@ -184,7 +225,6 @@ export default function S9RequestForm({
     );
   }
 
-  // Offline / SMS fallback state (Figure 37)
   if (viewMode === 'offline') {
     return (
       <>
@@ -239,7 +279,6 @@ export default function S9RequestForm({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {renderProgress()}
 
-          {/* STEP 1: Blood Group Tiles */}
           {step === 1 && (
             <>
               <div>
@@ -281,7 +320,6 @@ export default function S9RequestForm({
             </>
           )}
 
-          {/* STEP 2: Units Tiles (1–4 Cap) */}
           {step === 2 && (
             <>
               <div>
@@ -326,7 +364,6 @@ export default function S9RequestForm({
             </>
           )}
 
-          {/* STEP 3: Hospital + Other + Ward Note */}
           {step === 3 && (
             <>
               <div>
@@ -415,9 +452,23 @@ export default function S9RequestForm({
                       }}
                     />
                   </div>
-                  <button type="button" className="btn btn-secondary" onClick={handleUseLocation}>
-                    <Icon name="target" size={20} />
-                    <span>Use my current location</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={locating}
+                    onClick={handleUseLocation}
+                  >
+                    {locating ? (
+                      <>
+                        <span className="spinner spinner-dark" />
+                        <span>Detecting GPS location...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Icon name="target" size={20} />
+                        <span>Use my current location</span>
+                      </>
+                    )}
                   </button>
                 </div>
               )}
@@ -440,7 +491,6 @@ export default function S9RequestForm({
           )}
         </div>
 
-        {/* Bottom Primary CTA */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '12px' }}>
           {step === 1 && (
             <button
